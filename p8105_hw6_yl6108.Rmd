@@ -6,6 +6,7 @@ output: html_document
 ```{r}
 library(tidyverse)
 library(p8105.datasets)
+library(modelr)
 ```
 
 # Problem 1
@@ -123,10 +124,59 @@ The bootstrap distribution of the coefficient ratio is left-skewed, with a peak 
 
 Based on 5000 bootstrap samples, the 95% confidence interval for R-squared is (0.934, 0.946), and the 95% confidence interval for the coefficient ratio is (−274, −125).
 
+# Problem 3
+```{r data import}
+birthweight_df =
+  read_csv("data/birthweight.csv") |>
+  mutate(across(c(babysex, frace, mrace, malform), as.factor))
+
+colSums(is.na(birthweight_df))
+```
 
 
+Categorical variables are converted to factors, and no missing values are found.
 
 
+```{r Propose model}
+my_model =
+  lm(bwt ~ bhead + blength + gaweeks + babysex +
+       smoken + ppbmi + wtgain,
+     data = birthweight_df)
+
+birthweight_df |>
+  add_predictions(my_model) |>
+  add_residuals(my_model) |>
+  ggplot(aes(x = pred, y = resid)) +
+  geom_point() +
+  geom_hline(yintercept = 0)
+```
+
+The model includes head circumference, birth length, gestational age, and baby sex to account for infant development, along with maternal smoking, BMI, and weight gain to account for maternal factors.
+
+```{r Comparasion}
+cv_df =
+  crossv_mc(birthweight_df, 100) |>
+  mutate(
+    train = map(train, as_tibble),
+    test = map(test, as_tibble),
+    model_1 = map(train, \(x) lm(formula(my_model), data = x)),
+    model_2 = map(train, \(x) lm(bwt ~ blength + gaweeks, data = x)),
+    model_3 = map(train, \(x) lm(bwt ~ bhead * blength * babysex, data = x)),
+    rmse_1 = map2_dbl(model_1, test, rmse),
+    rmse_2 = map2_dbl(model_2, test, rmse),
+    rmse_3 = map2_dbl(model_3, test, rmse)
+  ) |>
+  select(starts_with("rmse")) |>
+  pivot_longer(everything(), names_to = "model", values_to = "rmse")
+
+cv_df |>
+  ggplot(aes(x = model, y = rmse)) +
+  geom_violin()
+
+cv_df |>
+  group_by(model) |>
+  summarize(mean_rmse = mean(rmse))
+```
 
 
 
