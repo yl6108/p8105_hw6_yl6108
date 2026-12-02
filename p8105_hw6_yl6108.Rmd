@@ -1,0 +1,77 @@
+---
+title: "p8105_hw6_yl6108"
+output: html_document
+---
+
+```{r}
+library(tidyverse)
+library(p8105.datasets)
+```
+
+# Problem 1
+
+
+```{r import}
+homicide_df =
+  read_csv("https://raw.githubusercontent.com/washingtonpost/data-homicides/master/homicide-data.csv",
+           na = c("", "Unknown", "NA")) |>
+  mutate(
+    city_state = str_c(city, state, sep = ", "),
+    resolved = if_else(disposition == "Closed by arrest", 1, 0),
+    victim_age = as.numeric(victim_age)
+  ) |>
+  filter(
+    !city_state %in% c("Dallas, TX", "Phoenix, AZ", "Kansas City, MO", "Tulsa, AL"),
+    victim_race %in% c("White", "Black")
+  ) |>
+  select(city_state, resolved, victim_age, victim_sex, victim_race) |>
+  drop_na()
+```
+  
+  
+```{r regression}
+  baltimore_fit =
+  homicide_df |>
+  filter(city_state == "Baltimore, MD") |>
+  glm(resolved ~ victim_age + victim_sex + victim_race,
+      data = _, family = binomial())
+
+baltimore_fit |>
+  broom::tidy(conf.int = TRUE, exponentiate = TRUE) |>
+  filter(term == "victim_sexMale") |>
+  select(estimate, conf.low, conf.high)
+
+
+city_or =
+  homicide_df |>
+  nest(data = -city_state) |>
+  mutate(
+    fit = map(data, \(x) glm(
+      resolved ~ victim_age + victim_sex + victim_race,
+      data = x, family = binomial())),
+    results = map(fit, \(x) broom::tidy(
+      x, conf.int = TRUE, exponentiate = TRUE))
+  ) |>
+  unnest(results) |>
+  filter(term == "victim_sexMale") |>
+  select(city_state, estimate, conf.low, conf.high)
+```
+
+After adjusting for victim age and race, the odds of homicide resolution for male victims are 57.4% lower than those for female victims (OR = 0.426, 95% CI = 0.324–0.558).
+
+```{r plot}
+city_or |>
+  ggplot(aes(x = estimate, y = fct_reorder(city_state, estimate))) +
+  geom_point() +
+  geom_errorbar(aes(xmin = conf.low, xmax = conf.high)) +
+  geom_vline(xintercept = 1) +
+  labs(x = "Odds Ratio", y = "City")
+```
+
+Most cities have estimated odds ratios below 1, and New York has the lowest estimated OR, while Albuquerque has the highest.
+
+
+
+
+
+
